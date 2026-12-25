@@ -1,0 +1,67 @@
+@startuml
+title ЛР2. Пункт 4 — Репозиторий PostgreSQL
+skinparam classAttributeIconSize 0
+
+class CustomerDbRepository {
+    - url: String
+    - username: String
+    - password: String
+    + CustomerDbRepository(url: String, username: String, password: String)
+    + findById(customerId: long): Optional<Customer>
+    + getShortList(limit: int, offset: int): List<ShortCustomer>
+    + getAllSortedByName(): List<Customer>
+    + add(customer: Customer): Customer
+    + replaceById(customerId: long, customer: Customer): boolean
+    + deleteById(customerId: long): boolean
+    + count(): int
+    - getConnection(): Connection
+    - mapCustomer(resultSet: ResultSet): Customer
+}
+interface CustomerView {
+    + getCustomerId(): long
+    + getName(): String
+    + getPhone(): String
+}
+class Customer {
+    - customerId: long
+    - name: String
+    - address: String
+    - phone: String
+    - contactPerson: String
+    + getCustomerId(): long
+    + getName(): String
+    + getAddress(): String
+    + getPhone(): String
+    + getContactPerson(): String
+    + hasSameData(other: Customer): boolean
+}
+class ShortCustomer {
+    - customerId: long
+    - name: String
+    - phone: String
+    + toShortString(): String
+}
+class CustomerMapper {
+    + {static} toShortCustomer(customer: Customer): ShortCustomer
+}
+Customer ..|> CustomerView
+ShortCustomer ..|> CustomerView
+CustomerMapper ..> Customer
+CustomerMapper ..> ShortCustomer
+
+class "Connection" as JdbcConnection <<JDBC>>
+class "PreparedStatement" as JdbcStatement <<JDBC>>
+class "ResultSet" as JdbcResult <<JDBC>>
+
+CustomerDbRepository ..> Customer : преобразует результаты
+CustomerDbRepository ..> ShortCustomer : создаёт
+CustomerDbRepository ..> JdbcConnection : получает
+CustomerDbRepository ..> JdbcStatement : выполняет SQL
+CustomerDbRepository ..> JdbcResult : читает строки
+
+note right of CustomerDbRepository
+    PostgreSQL, JDBC, параметризованные SQL-запросы.
+    Без ORM и SQLite.
+end note
+
+@enduml

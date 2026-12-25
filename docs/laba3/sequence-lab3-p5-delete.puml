@@ -1,0 +1,75 @@
+@startuml
+title ЛР3. Пункт 5 — Удаление покупателя
+
+actor Пользователь as User
+participant Браузер as Browser
+participant CustomerApplication as App
+participant MainController as Main
+participant ObservableCustomerRepository as Observable
+participant PersistentCustomerRepository as Persistent
+participant CustomerFileRepository as Repository
+database "JSON / YAML" as File
+participant MainView as View
+
+User -> Browser : нажать «Удалить» в строке покупателя
+Browser -> User : запрос подтверждения
+
+alt Пользователь отменил удаление
+    User -> Browser : Отмена
+    note right of Browser
+        Запрос на сервер не отправляется
+    end note
+else Пользователь подтвердил удаление
+    User -> Browser : Подтвердить
+    Browser -> App : POST /customers/{id}/delete?page=N (token)
+    App -> Main : delete(rawId, query, body)
+    Main -> Main : проверка ID, страницы и token
+
+    alt Некорректный запрос
+        Main --> App : Response(400/403, сообщение)
+        App --> Browser : сообщение об ошибке
+    else Запрос корректен
+        Main -> Observable : deleteById(id)
+        Observable -> Persistent : deleteById(id)
+        Persistent -> Repository : deleteById(id)
+
+        alt Покупатель не существует
+            Repository --> Persistent : false
+            Persistent --> Observable : false
+            Observable --> Main : false
+            Main --> App : Response(404, сообщение)
+            App --> Browser : сообщение
+        else Покупатель удалён из списка
+            Repository --> Persistent : true
+            Persistent -> Persistent : saveChanges()
+            Persistent -> Repository : save(temporary)
+            Repository -> File : делегированная запись временного файла
+            Persistent -> File : заменить исходный файл
+
+            alt Ошибка записи (IOException)
+                Persistent -> Repository : load(path) (попытка восстановления)
+                Persistent --> Observable : IOException
+                Observable --> Main : IOException
+                Main --> App : IOException
+                App --> Browser : Response(500, сообщение)
+            else Сохранение успешно
+                Persistent --> Observable : true
+                Observable --> Main : true
+                Main --> App : Response.redirect("/customers?page=N")
+                App --> Browser : HTTP 303, Location: /customers?page=N
+
+                Browser -> App : GET /customers?page=N
+                App -> Main : index(query)
+
+                ref over Main, Repository : Получение обновлённого краткого списка (пункт 1.2)
+
+                Main -> View : render(rows, count, page, pages, previousUrl, nextUrl, token)
+                View --> Main : HTML таблицы
+                Main --> App : Response(200, HTML)
+                App --> Browser : обновлённая таблица
+            end
+        end
+    end
+end
+
+@enduml

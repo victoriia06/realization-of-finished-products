@@ -1,0 +1,128 @@
+@startuml
+title ЛР3. Пункт 1 — Запуск и просмотр покупателей
+skinparam classAttributeIconSize 0
+top to bottom direction
+
+package "HTTP и маршрутизация" {
+    class CustomerWebMain {
+        + {static} main(args: String[]): void
+    }
+    class HttpServer <<JDK>>
+    class CustomerApplication {
+        - repository: ObservableCustomerRepository
+        - mainController: MainController
+        + CustomerApplication(repository: CustomerRepository)
+        + dispatch(method: String, path: String, query: String): Response
+        + handle(exchange: HttpExchange): void
+    }
+    class Response <<record>> {
+        + status(): int
+        + body(): String
+    }
+}
+package "Controller" {
+    class MainController {
+        - {static} PAGE_SIZE: int = 5
+        - repository: ObservableCustomerRepository
+        - view: MainView
+        + MainController(repository: ObservableCustomerRepository, view: MainView)
+        + index(query: String): Response
+        - parsePage(query: String): int
+    }
+    class CustomerDetailsController {
+        - repository: ObservableCustomerRepository
+        - view: CustomerDetailsView
+        - customer: Optional<Customer>
+        + CustomerDetailsController(repository: ObservableCustomerRepository, view: CustomerDetailsView)
+        + show(rawId: String): Response
+        + update(customer: Optional<Customer>): void
+    }
+}
+package "View" {
+    class MainView {
+        + render(rows: List<CustomerRow>, count: int, page: int, pages: int, previousUrl: String, nextUrl: String): String
+    }
+    class CustomerDetailsView {
+        + render(fields: Map<String, String>): String
+    }
+    class CustomerRow <<record>> {
+        + id(): long
+        + name(): String
+        + phone(): String
+        + detailsUrl(): String
+    }
+    class Html {
+        + {static} escape(text: String): String
+        + {static} page(title: String, body: String): String
+        + {static} message(message: String): String
+    }
+}
+package "Observer и Model" {
+    interface CustomerObserver {
+        + update(customer: Optional<Customer>): void
+    }
+    class ObservableCustomerRepository {
+        - repository: CustomerRepository
+        - observers: List<CustomerObserver>
+        + ObservableCustomerRepository(repository: CustomerRepository)
+        + subscribe(observer: CustomerObserver): void
+        + unsubscribe(observer: CustomerObserver): void
+        + getShortList(limit: int, offset: int): List<ShortCustomer>
+        + count(): int
+        + requestById(customerId: long): void
+        - notifyObservers(customer: Optional<Customer>): void
+    }
+    interface CustomerRepository {
+        + findById(customerId: long): Optional<Customer>
+        + getShortList(limit: int, offset: int): List<ShortCustomer>
+        + getAllSortedByName(): List<Customer>
+        + add(customer: Customer): Customer
+        + replaceById(customerId: long, customer: Customer): boolean
+        + deleteById(customerId: long): boolean
+        + count(): int
+    }
+    class CustomerFileRepository {
+        + load(filePath: Path): void
+        + getShortList(limit: int, offset: int): List<ShortCustomer>
+        + findById(customerId: long): Optional<Customer>
+        + count(): int
+    }
+    class Customer <<ЛР1>>
+    class ShortCustomer <<ЛР1>>
+}
+CustomerWebMain ..> HttpServer : создаёт и запускает
+CustomerWebMain ..> CustomerApplication : создаёт
+CustomerWebMain ..> CustomerFileRepository : создаёт и загружает
+HttpServer ..> CustomerApplication : зарегистрированный обработчик
+CustomerApplication --> "1" ObservableCustomerRepository
+CustomerApplication --> "1" MainController
+CustomerApplication ..> CustomerDetailsController : создаёт для запроса
+CustomerApplication ..> Response
+CustomerApplication ..> Html
+MainController --> "1" ObservableCustomerRepository
+MainController --> "1" MainView
+MainController ..> CustomerRow : формирует
+MainController ..> ShortCustomer : читает
+MainController ..> Response
+MainController ..> Html
+CustomerDetailsController --> "1" ObservableCustomerRepository
+CustomerDetailsController --> "1" CustomerDetailsView
+CustomerDetailsController ..|> CustomerObserver
+CustomerDetailsController --> "0..1" Customer : получает через update
+CustomerDetailsController ..> Response
+CustomerDetailsController ..> Html
+MainView ..> CustomerRow : отображает
+MainView ..> Html
+CustomerDetailsView ..> Html
+ObservableCustomerRepository --> "1" CustomerRepository : делегирует чтение
+ObservableCustomerRepository --> "0..*" CustomerObserver : подписчики
+ObservableCustomerRepository ..> Customer
+ObservableCustomerRepository ..> ShortCustomer
+CustomerFileRepository ..|> CustomerRepository
+
+note right of ObservableCustomerRepository
+  requestById() не возвращает объект.
+  Вызывает findById() и уведомляет
+  подписчиков через update().
+end note
+@enduml

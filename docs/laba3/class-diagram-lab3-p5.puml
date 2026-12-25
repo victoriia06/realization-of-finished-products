@@ -1,0 +1,214 @@
+@startuml
+title ЛР3. Пункт 5 — Удаление покупателя
+skinparam classAttributeIconSize 0
+top to bottom direction
+
+package "HTTP" {
+    class CustomerWebMain {
+        + {static} main(args: String[]): void
+    }
+    class HttpServer <<JDK>>
+    class CustomerApplication {
+        - repository: ObservableCustomerRepository
+        - mainController: MainController
+        - addController: AddCustomerController
+        - editController: EditCustomerController
+        + handle(exchange: HttpExchange): void
+        + dispatch(method, path, query, body): Response
+        - readRequest(exchange: HttpExchange): Response
+        - isEditPath(path: String): boolean
+        - isDeletePath(path: String): boolean
+        - isFormPath(path: String): boolean
+    }
+    class Response <<record>> {
+        + status(): int
+        + body(): String
+        + location(): String
+        + {static} redirect(location: String): Response
+    }
+}
+package "Controller" {
+    class MainController {
+        - repository: ObservableCustomerRepository
+        - view: MainView
+        - token: String
+        + index(query: String): Response
+        + delete(rawId: String, query: String, body: String): Response
+        - parsePage(query: String): int
+    }
+    class CustomerDetailsController {
+        - customer: Optional<Customer>
+        + show(rawId: String): Response
+        + update(customer: Optional<Customer>): void
+    }
+    class AddCustomerController {
+        - token: String
+        - repository: ObservableCustomerRepository
+        - view: CustomerFormView
+        + show(): Response
+        + add(body: String): Response
+        - renderForm(data: CustomerFormData, error: String): String
+        - parseForm(body: String): Map<String, String>
+    }
+    class EditCustomerController {
+        - token: String
+        - repository: ObservableCustomerRepository
+        - view: CustomerFormView
+        - customer: Optional<Customer>
+        + show(rawId: String): Response
+        + edit(rawId: String, body: String): Response
+        - renderForm(id: long, data: CustomerFormData, error: String): String
+        + update(customer: Optional<Customer>): void
+        - parseId(rawId: String): long
+        - actionUrl(id: long): String
+        - parseForm(body: String): Map<String, String>
+    }
+}
+package "View" {
+    class MainView {
+        + render(rows, count, page, pages, previousUrl, nextUrl, token): String
+    }
+    class CustomerDetailsView {
+        + render(fields: Map<String, String>): String
+    }
+    class CustomerFormView {
+        + render(title, info, actionUrl, data, error, token): String
+        + success(title: String, message: String): String
+    }
+    class CustomerFormData <<record>> {
+        + name(): String
+        + address(): String
+        + phone(): String
+        + contactPerson(): String
+    }
+    class CustomerRow <<record>> {
+        + id(): long
+        + name(): String
+        + phone(): String
+        + detailsUrl(): String
+        + editUrl(): String
+        + deleteUrl(): String
+    }
+    class Html
+    class WindowRefresh {
+        + {static} script(): String
+    }
+}
+package "Model и Observer" {
+    interface CustomerObserver {
+        + update(customer: Optional<Customer>): void
+    }
+    class ObservableCustomerRepository {
+        - repository: CustomerRepository
+        - observers: List<CustomerObserver>
+        + subscribe(observer: CustomerObserver): void
+        + unsubscribe(observer: CustomerObserver): void
+        + requestById(customerId: long): void
+        + getShortList(limit: int, offset: int): List<ShortCustomer>
+        + count(): int
+        + add(customer: Customer): Customer
+        + replaceById(customerId: long, customer: Customer): boolean
+        + deleteById(customerId: long): boolean
+        - notifyObservers(customer: Optional<Customer>): void
+    }
+    interface CustomerRepository {
+        + findById(customerId: long): Optional<Customer>
+        + getShortList(limit: int, offset: int): List<ShortCustomer>
+        + add(customer: Customer): Customer
+        + replaceById(customerId: long, customer: Customer): boolean
+        + deleteById(customerId: long): boolean
+        + count(): int
+        + getAllSortedByName(): List<Customer>
+    }
+    class PersistentCustomerRepository {
+        - path: Path
+        - repository: CustomerFileRepository
+        + PersistentCustomerRepository(path: Path)
+        + add(customer: Customer): Customer
+        + replaceById(customerId: long, customer: Customer): boolean
+        + deleteById(customerId: long): boolean
+        - saveChanges(): void
+    }
+    class CustomerFileRepository {
+        + load(filePath: Path): void
+        + save(filePath: Path): void
+        + add(customer: Customer): Customer
+        + replaceById(customerId: long, customer: Customer): boolean
+        + deleteById(customerId: long): boolean
+    }
+    class Customer <<ЛР1>> {
+        + hasSameData(other: Customer): boolean
+    }
+    class ShortCustomer <<ЛР1>>
+}
+CustomerWebMain ..> HttpServer : запускает
+CustomerWebMain ..> CustomerApplication : создаёт
+CustomerWebMain ..> PersistentCustomerRepository : создаёт
+HttpServer ..> CustomerApplication : обработчик
+CustomerApplication --> ObservableCustomerRepository
+CustomerApplication --> MainController
+CustomerApplication --> AddCustomerController
+CustomerApplication --> EditCustomerController
+CustomerApplication ..> CustomerFormView : создаёт общий экземпляр
+CustomerApplication ..> CustomerDetailsController : создаёт на запрос
+CustomerApplication ..> Response
+CustomerApplication ..> Html
+MainController --> ObservableCustomerRepository
+MainController --> MainView
+MainController ..> CustomerRow
+MainController ..> ShortCustomer
+MainController ..> Customer : проверяет ID
+MainController ..> Response
+MainController ..> Html
+CustomerDetailsController --> ObservableCustomerRepository
+CustomerDetailsController --> CustomerDetailsView
+CustomerDetailsController ..|> CustomerObserver
+CustomerDetailsController --> "0..1" Customer
+CustomerDetailsController ..> Response
+CustomerDetailsController ..> Html
+AddCustomerController --> ObservableCustomerRepository
+AddCustomerController --> CustomerFormView
+AddCustomerController ..> CustomerFormData : готовит данные
+AddCustomerController ..> Customer : создаёт
+AddCustomerController ..> Response
+EditCustomerController --> ObservableCustomerRepository
+EditCustomerController --> CustomerFormView
+EditCustomerController ..|> CustomerObserver
+EditCustomerController --> "0..1" Customer : получает через update
+EditCustomerController ..> CustomerFormData
+EditCustomerController ..> Response
+EditCustomerController ..> Html
+MainView ..> CustomerRow
+MainView ..> Html
+MainView ..> WindowRefresh
+CustomerDetailsView ..> Html
+CustomerFormView ..> CustomerFormData
+CustomerFormView ..> Html
+ObservableCustomerRepository --> "1" CustomerRepository : делегирует
+ObservableCustomerRepository --> "0..*" CustomerObserver : подписчики
+ObservableCustomerRepository ..> Customer
+ObservableCustomerRepository ..> ShortCustomer
+PersistentCustomerRepository ..|> CustomerRepository
+PersistentCustomerRepository --> "1" CustomerFileRepository : делегирует CRUD
+CustomerFileRepository ..|> CustomerRepository
+CustomerFileRepository ..> Customer : проверяет дубликаты
+
+note right of CustomerFormView
+  Один экземпляр для двух контроллеров.
+  Контроллеры задают заголовок, адрес
+  отправки и значения полей.
+  Представление только формирует HTML.
+end note
+
+note right of ObservableCustomerRepository
+  При replaceById() проверяет дубликаты,
+  исключая редактируемый ID.
+end note
+
+note right of PersistentCustomerRepository
+  Сохраняет изменения в исходный
+  JSON/YAML после успешной операции.
+  Остальные методы интерфейса
+  делегируются файловому репозиторию.
+end note
+@enduml

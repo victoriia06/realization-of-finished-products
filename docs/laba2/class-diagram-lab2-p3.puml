@@ -1,0 +1,97 @@
+@startuml
+title ЛР2. Пункт 3 — Единый файловый репозиторий и делегирование
+skinparam classAttributeIconSize 0
+
+interface CustomerRepository {
+    + findById(customerId: long): Optional<Customer>
+    + getShortList(limit: int, offset: int): List<ShortCustomer>
+    + getAllSortedByName(): List<Customer>
+    + add(customer: Customer): Customer
+    + replaceById(customerId: long, customer: Customer): boolean
+    + deleteById(customerId: long): boolean
+    + count(): int
+}
+class CustomerFileRepository {
+    - customers: List<Customer>
+    - storages: Map<String, CustomerFileStorage>
+    + CustomerFileRepository()
+    + load(filePath: Path): void
+    + save(filePath: Path): void
+    + readAll(): List<Customer>
+    + findById(customerId: long): Optional<Customer>
+    + getShortList(limit: int, offset: int): List<ShortCustomer>
+    + getAllSortedByName(): List<Customer>
+    + add(customer: Customer): Customer
+    + replaceById(customerId: long, customer: Customer): boolean
+    + deleteById(customerId: long): boolean
+    + count(): int
+    - getStorage(filePath: Path): CustomerFileStorage
+}
+interface CustomerFileStorage {
+    + readAll(filePath: Path): List<Customer>
+    + writeAll(filePath: Path, customers: List<Customer>): void
+}
+class CustomerJsonStorage {
+    - gson: Gson
+    + readAll(filePath: Path): List<Customer>
+    + writeAll(filePath: Path, customers: List<Customer>): void
+    - parseCustomer(jsonObject: JsonObject): Customer
+    - customerToJson(customer: Customer): JsonObject
+}
+class CustomerYamlStorage {
+    - yaml: Yaml
+    + readAll(filePath: Path): List<Customer>
+    + writeAll(filePath: Path, customers: List<Customer>): void
+    - mapToCustomer(customerData: Map): Customer
+    - customerToMap(customer: Customer): Map
+}
+interface CustomerView {
+    + getCustomerId(): long
+    + getName(): String
+    + getPhone(): String
+}
+class Customer {
+    - customerId: long
+    - name: String
+    - address: String
+    - phone: String
+    - contactPerson: String
+    + getCustomerId(): long
+    + getName(): String
+    + getAddress(): String
+    + getPhone(): String
+    + getContactPerson(): String
+    + hasSameData(other: Customer): boolean
+}
+class ShortCustomer {
+    - customerId: long
+    - name: String
+    - phone: String
+    + toShortString(): String
+}
+class CustomerMapper {
+    + {static} toShortCustomer(customer: Customer): ShortCustomer
+}
+Customer ..|> CustomerView
+ShortCustomer ..|> CustomerView
+CustomerMapper ..> Customer
+CustomerMapper ..> ShortCustomer
+CustomerFileRepository ..|> CustomerRepository
+CustomerFileRepository --> "2" CustomerFileStorage : делегирует чтение и запись
+CustomerFileRepository --> "0..*" Customer : хранит список
+CustomerFileRepository ..> CustomerMapper : преобразует
+CustomerFileRepository ..> ShortCustomer : возвращает
+CustomerJsonStorage ..|> CustomerFileStorage
+CustomerYamlStorage ..|> CustomerFileStorage
+CustomerJsonStorage ..> Customer : читает и записывает
+CustomerYamlStorage ..> Customer : читает и записывает
+
+note right of CustomerFileRepository
+    Один экземпляр — один список клиентов.
+    getStorage() выбирает обработчик по расширению.
+    json → CustomerJsonStorage
+    yaml, yml → CustomerYamlStorage
+    В Map три ключа и два объекта-обработчика.
+end note
+
+@enduml

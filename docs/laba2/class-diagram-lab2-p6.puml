@@ -1,0 +1,67 @@
+@startuml
+title ЛР2. Пункт 6 — Adapter для DB-репозитория
+skinparam classAttributeIconSize 0
+
+interface CustomerRepository {
+    + findById(customerId: long): Optional<Customer>
+    + getShortList(limit: int, offset: int): List<ShortCustomer>
+    + getAllSortedByName(): List<Customer>
+    + add(customer: Customer): Customer
+    + replaceById(customerId: long, customer: Customer): boolean
+    + deleteById(customerId: long): boolean
+    + count(): int
+}
+class CustomerFileRepository {
+    - customers: List<Customer>
+    - storages: Map<String, CustomerFileStorage>
+    + CustomerFileRepository()
+    + load(filePath: Path): void
+    + save(filePath: Path): void
+    + readAll(): List<Customer>
+    + findById(customerId: long): Optional<Customer>
+    + getShortList(limit: int, offset: int): List<ShortCustomer>
+    + getAllSortedByName(): List<Customer>
+    + add(customer: Customer): Customer
+    + replaceById(customerId: long, customer: Customer): boolean
+    + deleteById(customerId: long): boolean
+    + count(): int
+    - getStorage(filePath: Path): CustomerFileStorage
+}
+class CustomerDbRepositoryAdapter {
+    - dbRepository: CustomerDbRepository
+    + CustomerDbRepositoryAdapter(dbRepository: CustomerDbRepository)
+    + findById(customerId: long): Optional<Customer>
+    + getShortList(limit: int, offset: int): List<ShortCustomer>
+    + getAllSortedByName(): List<Customer>
+    + add(customer: Customer): Customer
+    + replaceById(customerId: long, customer: Customer): boolean
+    + deleteById(customerId: long): boolean
+    + count(): int
+    - execute(operation: SqlOperation<T>): T
+}
+class CustomerDbRepository {
+    - url: String
+    - username: String
+    - password: String
+    + CustomerDbRepository(url: String, username: String, password: String)
+    + findById(customerId: long): Optional<Customer>
+    + getShortList(limit: int, offset: int): List<ShortCustomer>
+    + getAllSortedByName(): List<Customer>
+    + add(customer: Customer): Customer
+    + replaceById(customerId: long, customer: Customer): boolean
+    + deleteById(customerId: long): boolean
+    + count(): int
+    - getConnection(): Connection
+    - mapCustomer(resultSet: ResultSet): Customer
+}
+
+CustomerFileRepository ..|> CustomerRepository
+CustomerDbRepositoryAdapter ..|> CustomerRepository
+CustomerDbRepositoryAdapter --> "1" CustomerDbRepository : делегирует операции
+note right of CustomerDbRepositoryAdapter
+    Object Adapter.
+    Принимает готовый объект DB-репозитория.
+    SQLException преобразуется в IOException.
+end note
+
+@enduml

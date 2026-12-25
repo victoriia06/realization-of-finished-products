@@ -1,0 +1,82 @@
+@startuml
+title ЛР3. Пункт 2 — Добавление покупателя
+actor Пользователь as User
+participant "Браузер" as Browser
+participant CustomerApplication as App
+participant AddCustomerController as Controller
+participant AddCustomerView as View
+participant ObservableCustomerRepository as Observable
+participant PersistentCustomerRepository as Persistent
+participant CustomerFileRepository as Repository
+database "JSON / YAML" as File
+
+User -> Browser : нажать «Добавить»
+Browser -> Browser : открыть отдельную вкладку
+Browser -> App : GET /customers/add
+App -> Controller : show()
+Controller -> View : render(emptyData, "", token)
+View --> Controller : HTML пустой формы
+Controller --> App : Response(200, HTML)
+App --> Browser : форма
+
+User -> Browser : заполнить и сохранить
+Browser -> App : POST /customers/add (поля формы)
+App -> Controller : add(body)
+Controller -> Controller : parseForm(body), проверка token
+alt Некорректная форма или token
+    Controller -> View : render(data, error, token)
+    View --> Controller : HTML ошибки
+    Controller --> App : Response(400/403, HTML)
+    App --> Browser : форма с ошибкой
+else Корректная форма
+    Controller -> Controller : new Customer(1, name, address, phone, contactPerson)
+    alt Ошибка валидации сущности
+        Controller -> View : render(data, error, token)
+        View --> Controller : HTML ошибки
+        Controller --> App : Response(400, HTML)
+        App --> Browser : форма с ошибкой
+    else Сущность валидна
+        Controller -> Observable : add(customer)
+        Observable -> Persistent : add(customer)
+        Persistent -> Repository : add(customer)
+        Repository -> Repository : проверка дубля, генерация ID
+        alt Дубликат
+            Repository --> Persistent : IllegalArgumentException
+            Persistent --> Observable : исключение
+            Observable --> Controller : исключение
+            Controller -> View : render(data, error, token)
+            View --> Controller : HTML ошибки
+            Controller --> App : Response(400, HTML)
+            App --> Browser : форма с ошибкой
+        else Покупатель добавлен
+            Repository --> Persistent : Customer с новым ID
+            Persistent -> Persistent : saveChanges()
+            Persistent -> Repository : save(temporary)
+            Repository -> File : делегированная запись временного файла
+            Persistent -> File : заменить исходный файл
+            alt Ошибка сохранения
+                Persistent -> Repository : load(path) (попытка восстановления)
+                Persistent --> Observable : IOException
+                Observable --> Controller : IOException
+                Controller -> View : render(data, error, token)
+                View --> Controller : HTML ошибки
+                Controller --> App : Response(500, HTML)
+                App --> Browser : форма с ошибкой
+            else Сохранение успешно
+                Persistent --> Observable : Customer
+                Observable --> Controller : Customer
+                Controller -> View : success(customerId)
+                View --> Controller : HTML подтверждения
+                Controller --> App : Response(201, HTML)
+                App --> Browser : подтверждение
+            end
+        end
+    end
+end
+
+User -> Browser : закрыть вкладку формы
+Browser -> Browser : WindowRefresh: обнаружить закрытие
+Browser -> App : GET текущего URL списка
+ref over App : Получение краткого списка (пункт 1.2)
+App --> Browser : обновлённая таблица
+@enduml
