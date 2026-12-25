@@ -1,0 +1,85 @@
+@startuml
+title ЛР2. Пункт 1 — Работа с JSON (после рефакторинга)
+skinparam classAttributeIconSize 0
+
+interface CustomerRepository {
+    + findById(customerId: long): Optional<Customer>
+    + getShortList(limit: int, offset: int): List<ShortCustomer>
+    + getAllSortedByName(): List<Customer>
+    + add(customer: Customer): Customer
+    + replaceById(customerId: long, customer: Customer): boolean
+    + deleteById(customerId: long): boolean
+    + count(): int
+}
+class CustomerFileRepository {
+    - customers: List<Customer>
+    - storages: Map<String, CustomerFileStorage>
+    + CustomerFileRepository()
+    + load(filePath: Path): void
+    + save(filePath: Path): void
+    + readAll(): List<Customer>
+    + findById(customerId: long): Optional<Customer>
+    + getShortList(limit: int, offset: int): List<ShortCustomer>
+    + getAllSortedByName(): List<Customer>
+    + add(customer: Customer): Customer
+    + replaceById(customerId: long, customer: Customer): boolean
+    + deleteById(customerId: long): boolean
+    + count(): int
+    - getStorage(filePath: Path): CustomerFileStorage
+}
+interface CustomerFileStorage {
+    + readAll(filePath: Path): List<Customer>
+    + writeAll(filePath: Path, customers: List<Customer>): void
+}
+class CustomerJsonStorage {
+    - gson: Gson
+    + readAll(filePath: Path): List<Customer>
+    + writeAll(filePath: Path, customers: List<Customer>): void
+    - parseCustomer(jsonObject: JsonObject): Customer
+    - customerToJson(customer: Customer): JsonObject
+}
+interface CustomerView {
+    + getCustomerId(): long
+    + getName(): String
+    + getPhone(): String
+}
+class Customer {
+    - customerId: long
+    - name: String
+    - address: String
+    - phone: String
+    - contactPerson: String
+    + getCustomerId(): long
+    + getName(): String
+    + getAddress(): String
+    + getPhone(): String
+    + getContactPerson(): String
+}
+class ShortCustomer {
+    - customerId: long
+    - name: String
+    - phone: String
+    + toShortString(): String
+}
+class CustomerMapper {
+    + {static} toShortCustomer(customer: Customer): ShortCustomer
+}
+Customer ..|> CustomerView
+ShortCustomer ..|> CustomerView
+CustomerMapper ..> Customer
+CustomerMapper ..> ShortCustomer
+CustomerFileRepository ..|> CustomerRepository
+CustomerFileRepository --> CustomerFileStorage : делегирует чтение и запись
+CustomerFileRepository --> "0..*" Customer : хранит список
+CustomerFileRepository ..> CustomerMapper : преобразует
+CustomerFileRepository ..> ShortCustomer : возвращает
+CustomerJsonStorage ..|> CustomerFileStorage
+CustomerJsonStorage ..> Customer : преобразует данные
+
+note right of CustomerFileRepository
+    CRUD выполняется над списком в памяти.
+    load() и save() делегируются обработчику.
+    Показана часть архитектуры для JSON.
+end note
+
+@enduml
